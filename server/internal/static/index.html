@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local File Transfer</title>
+    <style>
+        :root {
+            color-scheme: light dark;
+            --accent: #2563eb;
+            --border: #cbd5e1;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --border: #334155;
+                --bg: #0f172a;
+                --card: #1e293b;
+                --text: #e2e8f0;
+                --muted: #94a3b8;
+            }
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        main {
+            width: 100%;
+            max-width: 480px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 32px;
+            box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 1.5rem;
+        }
+
+        .subtitle {
+            margin: 0 0 24px;
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+
+        .field {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        select,
+        input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            font: inherit;
+            color: inherit;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        input[type="file"]::file-selector-button {
+            margin-right: 12px;
+            padding: 8px 14px;
+            font: inherit;
+            color: #fff;
+            background: var(--accent);
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            font: inherit;
+            font-weight: 600;
+            color: #fff;
+            background: var(--accent);
+            border: 0;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        button:hover:not(:disabled) {
+            filter: brightness(1.1);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .hint {
+            min-height: 1.25rem;
+            margin: 8px 0 0;
+            color: var(--muted);
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <h1>Upload files</h1>
+        <p class="subtitle">Pick a destination folder and choose one or more files.</p>
+
+        <form action="/api/upload" method="post" enctype="multipart/form-data" id="upload-form">
+            <div class="field">
+                <label for="folder">Destination folder</label>
+                <select id="folder" name="folder" required>
+                    <option value="">Loading folders…</option>
+                </select>
+                <p class="hint" id="folder-hint"></p>
+            </div>
+
+            <div class="field">
+                <label for="user_file">Files</label>
+                <input id="user_file" name="user_file" type="file" multiple required>
+                <p class="hint" id="file-hint"></p>
+            </div>
+
+            <div class="field">
+                <p id="status">Pending</p>
+            </div>
+
+
+            <button id="btn-submit" type="submit">Upload</button>
+        </form>
+    </main>
+
+    <script>
+        const folderSelect = document.getElementById("folder");
+        const folderHint = document.getElementById("folder-hint");
+        const fileInput = document.getElementById("user_file");
+        const fileHint = document.getElementById("file-hint");
+        const form = document.getElementById("upload-form");
+        const statusField = document.getElementById("status");
+        const btnSubmit = document.getElementById("btn-submit");
+
+        // Populate the folder dropdown from the backend.
+        fetch("/api/folders")
+            .then((res) => {
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+            })
+            .then((folders) => {
+                folderSelect.innerHTML = "";
+                if (!folders || folders.length === 0) {
+                    folderSelect.append(new Option("No folders available", ""));
+                    folderSelect.disabled = true;
+                    return;
+                }
+                folderSelect.append(new Option("Select a folder…", ""));
+                for (const folder of folders) {
+                    folderSelect.append(new Option(folder.name, folder.name));
+                }
+            })
+            .catch(() => {
+                folderSelect.innerHTML = "";
+                folderSelect.append(new Option("Could not load folders", ""));
+                folderSelect.disabled = true;
+                folderHint.textContent = "The folder list could not be loaded. Is the server running?";
+            });
+
+        // Show how many files are selected.
+        fileInput.addEventListener("change", () => {
+            const count = fileInput.files.length;
+            if (count === 0) {
+                fileHint.textContent = "";
+            } else if (count === 1) {
+                fileHint.textContent = fileInput.files[0].name;
+            } else {
+                fileHint.textContent = count + " files selected";
+            }
+        });
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            btnSubmit.disabled = true;
+            statusField.textContent = "Uploading...";
+
+            try {
+                const formData = new FormData(form);
+                const res = await fetch("/api/upload", { method: "POST", body: formData });
+                const msg = await res.text();
+
+                if (!res.ok) throw new Error(msg || ("HTTP " + res.status))
+
+                statusField.textContent = msg || "Upload Successfully.";
+            } catch (err) {
+                statusField.textContent = "Upload failed: " + (err && err.message ? err.message : String(err));
+            } finally {
+                if (btnSubmit) btnSubmit.disabled = false;
+            }
+
+        })
+    </script>
+</body>
+
+</html>

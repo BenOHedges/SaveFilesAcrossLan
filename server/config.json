@@ -1,0 +1,15 @@
+{
+    "port": 9123,
+    "destinations": [
+        {
+            "id": "movies-videos",
+            "name": "Movies & Videos",
+            "path": "D:\\_Videos and Movies"
+        },
+        {
+            "id": "tv",
+            "name": "TV Shows",
+            "path": "D:\\_TV Shows"
+        }
+    ]
+}
